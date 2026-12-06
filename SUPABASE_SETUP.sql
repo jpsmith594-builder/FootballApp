@@ -14,6 +14,7 @@
 
 -- Public, read-only: the current fixture/prediction cache.
 alter table cached_fixtures enable row level security;
+alter table cached_fixtures add column if not exists goals_markets json;
 create policy "cached_fixtures_public_read" on cached_fixtures
   for select using (true);
 

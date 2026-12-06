@@ -287,6 +287,7 @@ def refresh_league(league_name: str):
                 "expected_goals": pred["expected_goals"],
                 "over_2_5": round(pred["over_2_5"], 4),
                 "btts_yes": round(pred["btts_yes"], 4),
+                "goals_markets": pred.get("goals_markets"),
                 "value_bets": value_bets,
                 "hint": generate_hint(fx.home, fx.away, display_probs, pred["btts_yes"], pred["btts_no"]),
             }

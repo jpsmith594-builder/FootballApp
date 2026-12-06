@@ -45,6 +45,11 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.stats import poisson
 from scipy.special import gammaln
+
+# Goals lines shown as extra markets. Every one is read straight off the same
+# scoreline grid as Over 2.5 / BTTS, so they are always consistent with each other.
+GOAL_LINES = (0.5, 1.5, 2.5, 3.5, 4.5)
+TEAM_LINES = (0.5, 1.5, 2.5)
 from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Dict, Tuple
@@ -264,19 +269,29 @@ class DixonColesModel:
         lam_h, lam_a = self.expected_goals(home, away)
         lam_h *= home_goal_multiplier
         lam_a *= away_goal_multiplier
-        grid = np.zeros((max_goals + 1, max_goals + 1))
-        for i in range(max_goals + 1):
-            for j in range(max_goals + 1):
-                p = poisson.pmf(i, lam_h) * poisson.pmf(j, lam_a) * self._tau(i, j, lam_h, lam_a, self.rho)
-                grid[i, j] = p
+        goals = np.arange(max_goals + 1)
+        ii, jj = np.meshgrid(goals, goals, indexing="ij")
+        grid = poisson.pmf(ii, lam_h) * poisson.pmf(jj, lam_a)
+        # Dixon-Coles correction only touches the four low-scoring cells.
+        for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            grid[i, j] *= self._tau(i, j, lam_h, lam_a, self.rho)
         grid /= grid.sum()
 
         home_win = float(np.tril(grid, -1).sum())
         draw = float(np.trace(grid))
         away_win = float(np.triu(grid, 1).sum())
         best_score = np.unravel_index(np.argmax(grid), grid.shape)
-        over25 = float(sum(grid[i, j] for i in range(max_goals + 1) for j in range(max_goals + 1) if i + j > 2.5))
-        btts = float(sum(grid[i, j] for i in range(1, max_goals + 1) for j in range(1, max_goals + 1)))
+        total = ii + jj
+        over25 = float(grid[total > 2.5].sum())
+        btts = float(grid[1:, 1:].sum())
+        goals_markets = {
+            # P(total goals > line) for each line; under = 1 - over.
+            "total": {f"{line}": round(float(grid[total > line].sum()), 4)
+                      for line in GOAL_LINES},
+            # P(one side scores more than the line) - team totals.
+            "home": {f"{line}": round(float(grid[ii > line].sum()), 4) for line in TEAM_LINES},
+            "away": {f"{line}": round(float(grid[jj > line].sum()), 4) for line in TEAM_LINES},
+        }
 
         return {
             "home_win": home_win, "draw": draw, "away_win": away_win,
@@ -284,6 +299,7 @@ class DixonColesModel:
             "expected_goals": (round(lam_h, 2), round(lam_a, 2)),
             "over_2_5": over25, "under_2_5": 1 - over25,
             "btts_yes": btts, "btts_no": 1 - btts,
+            "goals_markets": goals_markets,
         }
 
 
