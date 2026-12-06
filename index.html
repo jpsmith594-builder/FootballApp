@@ -39,6 +39,14 @@
   .hint b{ color:var(--coral); }
   .alt-hint{ margin-top:.5rem; padding:.45rem .7rem; background:rgba(234,251,244,0.03); border:1px dashed var(--line); border-radius:8px; font-size:.76rem; color:var(--muted); }
   .alt-hint b{ color:var(--chalk); font-weight:500; }
+  .goals{ margin-top:.55rem; font-size:.76rem; color:var(--muted); }
+  .goals summary{ cursor:pointer; list-style:none; }
+  .goals summary::-webkit-details-marker{ display:none; }
+  .goals summary b{ color:var(--chalk); font-weight:500; }
+  .goals table{ width:100%; margin-top:.45rem; border-collapse:collapse; }
+  .goals th{ font-weight:400; text-align:left; color:var(--muted); padding:.15rem 0; }
+  .goals td{ padding:.15rem 0; color:var(--chalk); }
+  .goals td:not(:first-child), .goals th:not(:first-child){ text-align:right; }
   .status{padding:2rem; text-align:center; color:var(--muted);}
   .view-switch{display:flex; gap:.4rem; padding:1rem 1.2rem 0;}
   .view-btn{flex:1; padding:.55rem; border-radius:10px; border:1px solid var(--line); background:transparent; color:var(--muted); font-family:'Oswald',sans-serif; font-size:.85rem; cursor:pointer;}
@@ -102,8 +110,8 @@ const contentEl = document.getElementById('content');
 // refresh_meta and predictions, and INSERT-only on push_subscriptions (see
 // DEPLOY.md for the exact policies). It can never read or change anything
 // else in your database.
-const SUPABASE_URL = 'https://wcblrwjcxtayczsptpuh.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_UZ5Q4Jsa-mRO44kHzYob-A_Duuv-O-u';
+const SUPABASE_URL = 'https://YOUR-PROJECT-REF.supabase.co';
+const SUPABASE_ANON_KEY = 'YOUR-ANON-PUBLIC-KEY';
 const sb = (SUPABASE_URL.includes('YOUR-PROJECT-REF') || !window.supabase)
   ? null
   : window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -180,7 +188,7 @@ function rowToPrediction(r){
     home_crest: r.home_crest, away_crest: r.away_crest,
     home_win: r.home_win, draw: r.draw, away_win: r.away_win,
     predicted_score: [r.predicted_score_home, r.predicted_score_away],
-    over_2_5: r.over_2_5, btts_yes: r.btts_yes,
+    over_2_5: r.over_2_5, btts_yes: r.btts_yes, goals_markets: r.goals_markets,
     value_bets: r.value_bets || [], hint: r.hint, alternative_hint: r.alternative_hint,
   };
 }
@@ -463,6 +471,25 @@ function crestImg(url, alt){
   return `<img class="crest" src="${url}" alt="${alt}" onerror="this.style.display='none'">`;
 }
 
+function goalsBlock(p){
+  const g = p.goals_markets;
+  if(!g || !g.total) return '';
+  const pct = v => (v*100).toFixed(0) + '%';
+  const line = k => `<tr><td>Match goals ${k}</td><td>${pct(g.total[k])}</td><td>${pct(1 - g.total[k])}</td></tr>`;
+  const team = (name, t) => Object.keys(t || {}).map(k =>
+    `<tr><td>${name} over ${k}</td><td>${pct(t[k])}</td><td>${pct(1 - t[k])}</td></tr>`).join('');
+  const o25 = g.total['2.5'], o15 = g.total['1.5'];
+  return `<details class="goals">
+    <summary>Goals: <b>Over 1.5 ${pct(o15)}</b> · <b>Over 2.5 ${pct(o25)}</b> · <b>BTTS ${pct(p.btts_yes)}</b> ▾</summary>
+    <table>
+      <tr><th>Market</th><th>Over</th><th>Under</th></tr>
+      ${Object.keys(g.total).map(line).join('')}
+      ${team(p.home, g.home)}
+      ${team(p.away, g.away)}
+    </table>
+  </details>`;
+}
+
 function renderFixtures(predictions){
   if(!predictions || predictions.length === 0){
     contentEl.innerHTML = '<div class="status">No upcoming fixtures in the next 10 days for this league.</div>';
@@ -491,6 +518,7 @@ function renderFixtures(predictions){
         ${probSegment(awayPct, 'away')}
       </div>
       ${tinyNotes ? `<div class="fx-date" style="margin-top:.4rem;margin-bottom:0;">${tinyNotes}</div>` : ''}
+      ${goalsBlock(p)}
       ${p.hint ? `<div class="hint">💡 <b>Play ${p.hint.market}:</b> ${p.hint.selection} <span style="color:var(--muted);">(${(p.hint.confidence*100).toFixed(0)}% confidence)</span></div>` : ''}
       ${p.alternative_hint ? `<div class="alt-hint">Alternative: <b>${p.alternative_hint.market} ${p.alternative_hint.selection}</b> (${(p.alternative_hint.confidence*100).toFixed(0)}% confidence)</div>` : ''}
       ${(p.value_bets||[]).map(b => `<div class="value-bet">Value bet: ${b.market} @ ${b.odds} (edge ${(b.edge*100).toFixed(1)}%)</div>`).join('')}
